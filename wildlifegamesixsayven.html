@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jungle Habitat Tilt Game - Full Edition</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* --- JUNGLE THEME VISUALS --- */
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            text-align: center; 
+            /* Animated Jungle Pattern Background */
+            background-color: #1b5e20;
+            background-image: url('https://www.transparenttextures.com/patterns/leaf.png');
+            background-size: 200px;
+            animation: scrollJungle 60s linear infinite;
+            margin: 0; 
+            overflow-y: auto; 
+            min-height: 100vh;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        @keyframes scrollJungle {
+            0% { background-position: 0 0; }
+            100% { background-position: 0 1000px; }
+        }
+
+        #game-container { 
+            max-width: 600px; 
+            width: 90%;
+            margin: 40px auto; 
+            padding: 20px; 
+            background: linear-gradient(145deg, #4e342e, #3e2723);
+            border-radius: 30px;
+            border: 8px solid #2e1a17; 
+            box-shadow: 0 15px 40px rgba(0,0,0,0.6);
+            position: relative;
+        }
+        
+        #video-container { 
+            position: relative; 
+            width: 320px; 
+            height: 240px; 
+            margin: 10px auto; 
+            border: 6px solid #689f38; 
+            border-radius: 20px; 
+            overflow: hidden; 
+            background: #000; 
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        #webcam { width: 320px; height: 240px; transform: scaleX(-1); } 
+        
+        .card { 
+            background: rgba(255, 255, 255, 0.95); 
+            padding: 25px; 
+            border-radius: 25px; 
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.1);
+            margin-top: 20px; 
+            min-height: 340px; 
+            position: relative;
+            overflow: hidden; 
+            color: #2e1a17;
+        }
+
+        /* Hold-to-Confirm Progress Bar */
+        #tilt-progress-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 15px;
+            background: #d7ccc8;
+        }
+        #tilt-progress-fill {
+            height: 100%;
+            width: 0%;
+            background: #43a047; 
+            transition: width 0.1s linear;
+        }
+
+        .emoji { font-size: 5.5rem; margin: 10px; filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.2)); }
+        .question { font-size: 1.6rem; font-weight: 800; padding: 0 10px; line-height: 1.3; }
+        
+        #status-bar { 
+            display: flex; 
+            justify-content: space-around; 
+            align-items: center;
+            font-weight: bold; 
+            margin-top: 15px; 
+            font-size: 0.9rem; 
+            background: rgba(0,0,0,0.4);
+            padding: 12px;
+            border-radius: 50px;
+            border: 2px solid #aed581;
+        }
+        .false-zone { color: #ff8a80; text-shadow: 1px 1px 2px black; }
+        .true-zone { color: #b9f6ca; text-shadow: 1px 1px 2px black; }
+        
+        #feedback { 
+            position: fixed; 
+            top: 50%; 
+            left: 50%; 
+            transform: translate(-50%, -50%); 
+            font-size: 3.5rem; 
+            font-weight: 900; 
+            display: none; 
+            padding: 30px; 
+            border-radius: 25px; 
+            z-index: 1000; 
+            box-shadow: 0px 20px 50px rgba(0,0,0,0.5); 
+            pointer-events: none; 
+            text-transform: uppercase;
+        }
+        .correct { background: #e8f5e9; color: #1b5e20; border: 8px solid #4caf50;}
+        .wrong { background: #ffebee; color: #b71c1c; border: 8px solid #f44336;}
+        
+        #explanation { font-size: 1.2rem; color: #5d4037; margin-top: 15px; font-weight: 600; line-height: 1.4; }
+        #score-display { font-size: 1.3rem; font-weight: 900; color: #2e7d32; margin-bottom: 10px; }
+        
+        /* Jungle Vine Buttons */
+        button { 
+            padding: 18px 45px; 
+            font-size: 1.4rem; 
+            font-weight: 900;
+            cursor: pointer; 
+            background: linear-gradient(to bottom, #ff9800, #ef6c00);
+            color: white; 
+            border: none; 
+            border-radius: 50px; 
+            margin: 20px 0;
+            box-shadow: 0 6px 0 #bf360c, 0 10px 20px rgba(0,0,0,0.4);
+            transition: all 0.1s;
+            text-transform: uppercase;
+        }
+        button:hover { transform: translateY(-2px); background: linear-gradient(to bottom, #ffa726, #fb8c00); }
+        button:active { transform: translateY(4px); box-shadow: 0 2px 0 #bf360c; }
+
+        #results-screen { display: none; padding-bottom: 20px; }
+        .score-big { font-size: 5rem; color: #ffd600; display: block; margin: 15px; text-shadow: 3px 3px 0px #bf360c; }
+        
+        h1 { font-size: 2.2rem; margin-top: 0; text-shadow: 3px 3px 5px rgba(0,0,0,0.5); letter-spacing: 1px; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <h1>🦁 JUNGLE ADVENTURE 🐬</h1>
+    
+    <div id="video-container">
+        <video id="webcam" autoplay playsinline></video>
+    </div>
+
+    <div id="status-bar">
+        <span class="false-zone">⬅️ TILT LEFT (FALSE)</span>
+        <span id="loading-text">Waking up the animals...</span>
+        <span class="true-zone">(TRUE) TILT RIGHT ➡️</span>
+    </div>
+
+    <div class="card">
+        <div id="game-play">
+            <div id="score-display">⭐ EXP: 0</div>
+            <div id="emoji-display" class="emoji">🦁</div>
+            <div id="question-text" class="question">Ready for the Safari?</div>
+            <div id="explanation"></div>
+            <button id="next-btn" style="display:none;" onclick="nextQuestion()">Next Quest ➔</button>
+        </div>
+
+        <div id="results-screen">
+            <div class="emoji">🏆</div>
+            <h2>Safari Completed!</h2>
+            <p>Your Final Score:</p>
+            <span id="final-score" class="score-big">0 / 5</span>
+            <button onclick="resetGame()">Play Again 🔄</button>
+        </div>
+
+        <div id="tilt-progress-container">
+            <div id="tilt-progress-fill"></div>
+        </div>
+    </div>
+</div>
+
+<div id="feedback"></div>
+
+<script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.js";
+
+    const video = document.getElementById("webcam");
+    const feedbackEl = document.getElementById("feedback");
+    const progressFill = document.getElementById("tilt-progress-fill");
+
+    let faceLandmarker;
+    let currentQ = 0; 
+    let score = 0; 
+    let canAnswer = true; 
+    let hasAttemptedThisQuestion = false;
+
+    // Sensitivity Settings
+    let tiltHoldCounter = 0; 
+    const REQUIRED_HOLD_FRAMES = 18; // Approx 0.6 seconds for stability
+    let lastDetectedSide = null;
+
+    // --- BOOSTED AUDIO SYSTEM ---
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSound(type) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        
+        if (type === 'correct') {
+            // LOUD DING
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); 
+            osc.frequency.exponentialRampToValueAtTime(1046.50, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.5, audioCtx.currentTime); // High volume
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+        } else {
+            // LOUD JUNGLE BUZZ
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+            osc.frequency.linearRampToValueAtTime(60, audioCtx.currentTime + 0.3);
+            gain.gain.setValueAtTime(0.4, audioCtx.currentTime); // High volume
+            gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        }
+    }
+
+    const questions = [
+        { emoji: "🦁", text: "Lions live in the cold Arctic snow.", answer: false, info: "Lions like the warm Savanna with lots of grass!" },
+        { emoji: "🐒", text: "Monkeys like to swing on trees in the jungle.", answer: true, info: "Yes! Monkeys use their tails and arms to swing." },
+        { emoji: "🦓", text: "Zebras live in the ocean.", answer: false, info: "Zebras live on land in the African grasslands." },
+        { emoji: "🐪", text: "Camels can live in the hot, dry desert.", answer: true, info: "Camels can go a long time without drinking water!" },
+        { emoji: "🐬", text: "Dolphins live in the forest.", answer: false, info: "Dolphins are mammals that live in the water!" }
+    ];
+
+    async function setupFaceTracking() {
+        const filesetResolver = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm");
+        faceLandmarker = await FaceLandmarker.createFromOptions(filesetResolver, {
+            baseOptions: { 
+                modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, 
+                delegate: "GPU" 
+            },
+            outputFaceBlendshapes: true, runningMode: "VIDEO", numFaces: 1
+        });
+        startCamera();
+    }
+
+    function startCamera() {
+        navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } }).then((stream) => {
+            video.srcObject = stream;
+            video.addEventListener("loadeddata", predictWebcam);
+            document.getElementById("loading-text").innerText = "Ready! Tilt & Hold Head";
+        });
+    }
+
+    function displayQuestion() {
+        if (currentQ >= questions.length) { showResults(); return; }
+        const q = questions[currentQ];
+        document.getElementById("emoji-display").innerText = q.emoji;
+        document.getElementById("question-text").innerText = q.text;
+        document.getElementById("explanation").innerText = "";
+        document.getElementById("next-btn").style.display = "none";
+        document.getElementById("score-display").innerText = `⭐ EXP: ${score}`;
+        feedbackEl.style.display = "none";
+        canAnswer = true;
+        hasAttemptedThisQuestion = false;
+        tiltHoldCounter = 0;
+        progressFill.style.width = "0%";
+    }
+
+    window.nextQuestion = () => { currentQ++; displayQuestion(); };
+
+    function checkAnswer(userChoice) {
+        if (!canAnswer) return;
+        const isCorrect = userChoice === questions[currentQ].answer;
+        if (isCorrect) {
+            canAnswer = false;
+            if (!hasAttemptedThisQuestion) score++;
+            playSound('correct');
+            feedbackEl.innerText = "✅ AMAZING!";
+            feedbackEl.className = "correct";
+            feedbackEl.style.display = "block";
+            document.getElementById("explanation").innerText = questions[currentQ].info;
+            document.getElementById("next-btn").style.display = "inline-block";
+            document.getElementById("score-display").innerText = `⭐ EXP: ${score}`;
+        } else {
+            playSound('wrong');
+            feedbackEl.innerText = "❌ OOPS!";
+            feedbackEl.className = "wrong";
+            feedbackEl.style.display = "block";
+            hasAttemptedThisQuestion = true;
+            setTimeout(() => { if(canAnswer) feedbackEl.style.display = "none"; }, 1500);
+        }
+    }
+
+    function showResults() {
+        document.getElementById("game-play").style.display = "none";
+        document.getElementById("results-screen").style.display = "block";
+        document.getElementById("final-score").innerText = `${score} / ${questions.length}`;
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+
+    window.resetGame = () => {
+        currentQ = 0; score = 0;
+        document.getElementById("game-play").style.display = "block";
+        document.getElementById("results-screen").style.display = "none";
+        displayQuestion();
+    };
+
+    let lastVideoTime = -1;
+    async function predictWebcam() {
+        let startTimeMs = performance.now();
+        if (lastVideoTime !== video.currentTime) {
+            lastVideoTime = video.currentTime;
+            const results = faceLandmarker.detectForVideo(video, startTimeMs);
+
+            if (results.faceLandmarks && results.faceLandmarks[0] && canAnswer) {
+                const landmarks = results.faceLandmarks[0];
+                const nose = landmarks[1];
+                const chin = landmarks[152];
+                const tiltValue = nose.x - chin.x;
+
+                let currentSide = null;
+                if (tiltValue < -0.028) currentSide = 'right'; 
+                else if (tiltValue > 0.028) currentSide = 'left'; 
+
+                if (currentSide) {
+                    if (currentSide === lastDetectedSide) tiltHoldCounter++;
+                    else tiltHoldCounter = 1;
+                    lastDetectedSide = currentSide;
+                } else {
+                    tiltHoldCounter = 0;
+                    lastDetectedSide = null;
+                }
+
+                const progress = (tiltHoldCounter / REQUIRED_HOLD_FRAMES) * 100;
+                progressFill.style.width = Math.min(progress, 100) + "%";
+
+                if (tiltHoldCounter >= REQUIRED_HOLD_FRAMES) {
+                    const finalChoice = (lastDetectedSide === 'right');
+                    tiltHoldCounter = 0;
+                    progressFill.style.width = "0%";
+                    checkAnswer(finalChoice);
+                }
+            } else {
+                tiltHoldCounter = 0;
+                progressFill.style.width = "0%";
+            }
+        }
+        window.requestAnimationFrame(predictWebcam);
+    }
+
+    setupFaceTracking();
+    displayQuestion();
+</script>
+
+</body>
+</html>
